@@ -497,3 +497,48 @@ fastembed `Embedder`) whose threshold would want tuning on real transcripts.
 `distill.extract` log under `MEMEX_DISTILL_DEBUG` how many characters of the condensed
 transcript were dropped. That measures how often the cap actually bites on real
 sessions, and decides whether segmenting is worth building.
+
+---
+
+## MEMOIR — a retrieval-coverage gate before acting on a duplicate merge
+
+**Source:** Anand, Raj, Jha and Saha — *MEMOIR: A Training-Free Memory Lifecycle for
+Long-Horizon LLM Agents*, arXiv:2611.07631 (November 2026);
+<https://arxiv.org/abs/2611.07631>  
+**Benchmark (authors' figures):** on 1,905 deduplicated LoCoMo QA pairs, gated merge
+moves text-evidence recall from 58.82% to 59.08% while shrinking the active store by
+1.42%, with 0 losses in 100 independently audited merges (one-sided 95% upper
+loss-rate bound 2.95%). No LLM call on the online write path; merge screening runs
+only in periodic offline consolidation.
+
+MEMOIR's consolidation is merge-only and *certificate-gated*: a merge is applied only
+when a set of checks agree that answer-relevant support survives it — judge
+screening, retrieval coverage, provenance preservation, and a hard compression
+requirement. The authors are explicit that this is an empirical safety gate, not a
+formal guarantee, and that merging cannot express a fact that has gone obsolete, so
+temporal supersession is handled separately.
+
+**Why this fits Memex:** the dream cycle already finds near-duplicates and lists
+them under "Candidate duplicates (consider merging)", and already separates
+supersessions from duplicates via `event_date` (the Zep/Graphiti entry) — the same
+split MEMOIR draws. What it lacks is any evidence about whether a given merge would
+be *safe*, so every pair is left to the reader with equal weight. The retrieval-
+coverage part of MEMOIR's gate needs no LLM in Memex: `recall_log` already records
+the prompt snippet and hits of every turn, so the prompts that actually retrieved
+either memory of a pair are on disk.
+
+**Why this is an idea rather than a first cut:** a full gate needs a candidate merged
+text to test, and producing one means either an LLM call in `memex dream` (which
+today makes none) or a crude concatenation that would fail MEMOIR's compression
+requirement. The judge-ensemble part has no LLM-free equivalent. And the dream cycle
+is deliberately advisory (see the ReMe entry), so even a passing certificate should
+inform the report rather than trigger a file edit.
+
+**Concrete first step:** add a coverage annotation to each duplicate pair in the
+dream report, without merging anything. For a pair `(a, b)`, collect the logged
+prompts whose hits included either memory; re-run recall for each with `b` excluded
+and count how many still return `a` in the top-K (and the reverse). A pair where one
+side covers every logged prompt of the other is a strong merge candidate ("`a`
+covers 7/7 of `b`'s recalls"); a pair where each side has prompts only it answers is
+evidence the two are not really redundant. Land it as a report line, the same way
+supersession and mentioned-but-unlinked detection shipped advisory-first.
