@@ -232,7 +232,7 @@ claude.ai in a browser and the mobile apps cannot use it.
 | `read_memory(scope, name)` | the full file |
 | `search_memories(query, scope?, k?)` | hybrid search over the indexes; does not count as a recall |
 | `latest_dream_report(scope)` | the newest consolidation report (duplicates, broken links, salience) |
-| `update_memory(scope, name, description?, body?, type?, pinned?)` | rewrites only the fields passed; a new description is mirrored into `MEMORY.md` |
+| `update_memory(scope, name, description?, body?, type?, pinned?)` | rewrites only the fields passed, saving the prior version to `<scope>/.memex/revisions/<name>-<UTC stamp>.md` first; a new description is mirrored into `MEMORY.md` |
 | `promote_memory(project, name)` | moves a project memory and its `MEMORY.md` line into global |
 | `forget_memory(scope, name)` | moves the file to `<scope>/.memex/forgotten/<name>-<UTC stamp>.md`, drops its `MEMORY.md` line, and names memories whose `[[wikilinks]]` now break |
 
@@ -245,7 +245,8 @@ run picks the changes up, as does the Code tab's `Stop` hook for the scopes its
 session uses. Until then, recall and `search_memories` still reflect the old
 index: a forgotten memory can still be offered, with a path that no longer
 exists. A forgotten file is restored by moving it back from `forgotten/`
-without its timestamp suffix.
+without its timestamp suffix; an edit is undone the same way, by copying its
+snapshot back from `revisions/`.
 
 ## Wire up the hooks (always-on context) — global
 
