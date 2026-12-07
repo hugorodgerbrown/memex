@@ -62,6 +62,8 @@ class UpdateResult:
     reason: str = ""  # when not ok: not-found | bad-frontmatter | no-change
     path: Path | None = None
     index_updated: bool = False
+    # The file as it stood before the edit, kept so an edit can be undone.
+    previous_saved_to: Path | None = None
 
 
 @dataclass
@@ -159,11 +161,16 @@ def update(
     body: str | None = None,
     mtype: str | None = None,
     pinned: bool | None = None,
+    now: dt.datetime | None = None,
 ) -> UpdateResult:
     """Rewrite the given fields of memory ``name`` in place.
 
     Fields left as ``None`` keep their current value; other frontmatter keys are
     preserved. A changed description is mirrored into the ``MEMORY.md`` line.
+    Before the rewrite, the file as it stood is copied to
+    ``<scope>/.memex/revisions/<name>-<UTC timestamp>.md`` — outside the indexed
+    directory, like the ``forgotten/`` archive — so a bad edit can be undone by
+    copying it back.
     """
     path = memory_path(scope, name)
     if path is None:
@@ -206,6 +213,7 @@ def update(
         default_flow_style=False,
         width=1_000_000,
     )
+    previous_saved_to = _save_revision(scope, name, raw, now=now)
     path.write_text(f"---\n{rendered}---\n\n{new_body}\n", encoding="utf-8")
 
     index_updated = False
@@ -213,7 +221,32 @@ def update(
         index_updated = _replace_index_hook(
             scope.memory_dir / _MEMORY_INDEX, name, description
         )
-    return UpdateResult(ok=True, path=path, index_updated=index_updated)
+    return UpdateResult(
+        ok=True,
+        path=path,
+        index_updated=index_updated,
+        previous_saved_to=previous_saved_to,
+    )
+
+
+def _save_revision(
+    scope: Scope, name: str, raw: str, *, now: dt.datetime | None = None
+) -> Path:
+    """Copy a memory's pre-edit text into the scope's ``revisions/`` directory.
+
+    A second edit within the same second gets a numeric suffix rather than
+    overwriting the first snapshot.
+    """
+    stamp = (now or dt.datetime.now(dt.UTC)).strftime("%Y%m%dT%H%M%SZ")
+    revisions_dir = scope.db_path.parent / "revisions"
+    revisions_dir.mkdir(parents=True, exist_ok=True)
+    target = revisions_dir / f"{name}-{stamp}.md"
+    counter = 1
+    while target.exists():
+        target = revisions_dir / f"{name}-{stamp}-{counter}.md"
+        counter += 1
+    target.write_text(raw, encoding="utf-8")
+    return target
 
 
 def forget(scope: Scope, name: str, *, now: dt.datetime | None = None) -> ForgetResult:

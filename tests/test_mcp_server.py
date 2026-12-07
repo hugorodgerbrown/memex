@@ -136,6 +136,7 @@ def test_update_and_forget_through_functions(make_config, write_memory) -> None:
 
     updated = mcp_server.update_memory(cfg, "global", "fact", description="new")
     assert updated["name"] == "fact"
+    assert "/revisions/fact-" in updated["previous_saved_to"]
     forgotten = mcp_server.forget_memory(cfg, "global", "fact")
     assert forgotten["archived_to"].endswith(".md")
     assert not (scope.memory_dir / "fact.md").exists()

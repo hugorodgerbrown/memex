@@ -37,7 +37,8 @@ Manages the user's Memex long-term memories: Markdown files in a global scope \
 (cross-project facts) and one scope per project. Start with list_scopes. \
 Address a memory by its scope and its name (the file stem). Changes reach \
 recall at the next scheduled re-index, not at once. forget_memory archives the \
-file rather than deleting it outright. Confirm with the user before calling \
+file rather than deleting it outright, and update_memory saves the prior \
+version first. Confirm with the user before calling \
 update_memory, promote_memory or forget_memory."""
 
 
@@ -192,6 +193,7 @@ def update_memory(
         "name": name,
         "path": str(result.path),
         "memory_index_updated": result.index_updated,
+        "previous_saved_to": str(result.previous_saved_to),
     }
 
 
@@ -336,7 +338,8 @@ def build_server() -> Any:
     ) -> dict[str, Any]:
         """Edit an existing memory. Only the fields passed change; body replaces
         the whole body. type is one of user, feedback, project, reference.
-        A new description is mirrored into the scope's MEMORY.md line."""
+        A new description is mirrored into the scope's MEMORY.md line, and
+        the prior version is saved under the scope's .memex/revisions/."""
         return guarded(
             lambda: update_memory(
                 cfg(),

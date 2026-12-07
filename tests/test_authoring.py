@@ -307,6 +307,37 @@ def test_update_reports_no_change(make_config, write_memory) -> None:
     assert result.reason == "no-change"
 
 
+def test_update_saves_prior_version_to_revisions(make_config, write_memory) -> None:
+    cfg = make_config(("global",))
+    scope = _global(cfg)
+    path = write_memory(scope, "tone", description="old hook", body="old body")
+    before = path.read_text()
+    now = dt.datetime(2026, 12, 7, 9, 0, tzinfo=dt.UTC)
+
+    first = authoring.update(scope, "tone", body="new body", now=now)
+    second = authoring.update(scope, "tone", body="newer body", now=now)
+
+    revisions = scope.db_path.parent / "revisions"
+    assert first.previous_saved_to == revisions / "tone-20261207T090000Z.md"
+    assert first.previous_saved_to.read_text() == before
+    # A second edit in the same second keeps both snapshots.
+    assert second.previous_saved_to == revisions / "tone-20261207T090000Z-1.md"
+    assert "new body" in second.previous_saved_to.read_text()
+    assert parse_memory(path).body == "newer body"
+    # Snapshots sit outside the indexed directory.
+    assert [p.stem for p in iter_memory_files(scope.memory_dir)] == ["tone"]
+
+
+def test_update_with_no_change_saves_no_revision(make_config, write_memory) -> None:
+    cfg = make_config(("global",))
+    scope = _global(cfg)
+    write_memory(scope, "same", description="d", body="b")
+
+    authoring.update(scope, "same", description="d")
+
+    assert not (scope.db_path.parent / "revisions").exists()
+
+
 def test_memory_path_rejects_escapes_and_index(make_config, write_memory) -> None:
     cfg = make_config(("global",))
     scope = _global(cfg)
