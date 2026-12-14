@@ -497,3 +497,48 @@ fastembed `Embedder`) whose threshold would want tuning on real transcripts.
 `distill.extract` log under `MEMEX_DISTILL_DEBUG` how many characters of the condensed
 transcript were dropped. That measures how often the cap actually bites on real
 sessions, and decides whether segmenting is worth building.
+
+## Oblivion — gate recall on relevance, and reinforce only what was used
+
+**Source:** Rana et al., *Oblivion: Self-Adaptive Agentic Memory Control through
+Decay-Driven Activation*, arXiv:2604.00131 (March 2026; EMNLP 2026 main);
+<https://arxiv.org/abs/2604.00131>, project page
+<https://nec-research.github.io/oblivion>. Code is released under a non-commercial
+research licence, so borrow the idea, not the code.
+
+Oblivion argues against two defaults in agent memory. The first is *always-on*
+retrieval, where memory is fetched at every turn whether or not it is needed. On its
+read path, a Decayer gates retrieval on the agent's uncertainty and filters traces by an
+Ebbinghaus-style retention score. The second is *reinforce-on-retrieve*. On its write
+path, a Recognizer identifies which retrieved memories actually contributed to the
+response, and only those are reinforced.
+
+**Why this fits Memex:** Memex currently has both defaults.
+
+- `hooks/user_prompt_submit.py` calls `retrieve.retrieve` on every prompt and injects
+  the top `MEMEX_TOP_K` hits. There is no relevance floor: RRF fusion is rank-based,
+  so a prompt unrelated to anything in the store ("thanks", "run the tests") still
+  injects three memories.
+- `retrieve.retrieve` calls `store.touch` on every injected hit, graph-expanded and
+  pinned ones included. That bumps `access_count` and `last_accessed`, and both feed
+  the decay multiplier (`Store.decay_multiplier`) and dream-cycle salience. A memory
+  injected for an unrelated prompt therefore gains strength, which makes it more
+  likely to be injected next time: a feedback loop that defeats the decay layer's
+  purpose.
+
+**Why this is an idea rather than a first cut:** Both halves need calibration that a
+weekly routine cannot do blind. A relevance floor cannot use the fused RRF score,
+which has no absolute meaning. It would have to use the raw query–memory cosine,
+whose useful threshold depends on the embedding model (`bge-small-en-v1.5` cosines
+bunch together in a narrow band). Detecting real *use* needs either the response text,
+which the `Stop` hook could compare against injected bodies, or an LLM judgement, and
+the README keeps hooks LLM-free.
+
+**Concrete first step:** measure before gating. Record the best raw cosine for each
+recall in the recall log (`recall_log.py`) alongside the hits. After a few weeks of
+real use, the distribution shows whether a floor such as `MEMEX_RECALL_MIN_COSINE`
+would separate on-topic prompts from chatter. A cheaper, independent second step is
+to stop graph-expanded and pinned hits from incrementing `access_count`, since they
+were not ranked in on their own merit. That is a one-line change in `retrieve`, but
+it changes salience for existing stores, so it warrants a deliberate decision rather
+than an automated one.
