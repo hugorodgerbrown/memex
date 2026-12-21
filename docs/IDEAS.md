@@ -497,3 +497,45 @@ fastembed `Embedder`) whose threshold would want tuning on real transcripts.
 `distill.extract` log under `MEMEX_DISTILL_DEBUG` how many characters of the condensed
 transcript were dropped. That measures how often the cap actually bites on real
 sessions, and decides whether segmenting is worth building.
+
+---
+
+## Mirabase — anchoring project memories to the source files they describe
+
+**Source:** [Mirabase](https://github.com/mirabase/mirabase) (Apache-2.0, open-sourced
+December 2026; pre-1.0). A shared context layer for agents in which files are the
+source of truth and every derived memory "cites its source version and sentence". When
+a file changes, memories citing unchanged sentences move to the new version; memories
+citing edited sentences are re-extracted in the background and the old one is kept in
+history with a `replaced_by` link; memories with no replacement are retired after a
+grace period. Claims are from the project's README, not verified against the code.
+
+**Why this fits Memex:** it attacks the same blind spot as the *Silent staleness* entry
+above, from the other end. That entry infers staleness from age and retrieval
+frequency; Mirabase instead detects it from the *evidence* changing. Project-scope
+memories are very often about the repository itself ("`retrieve.py` fuses with plain
+RRF", "tests live under `tests/` and use a `tmp_path` store"), and the repository is a
+versioned source Memex can already see — `markdown.resolve_project_root` finds it.
+When the file a memory describes has been committed to since the memory was last
+written, that is a cheap, concrete, LLM-free signal that the memory may no longer be
+true, and it needs no second, contradicting memory to exist (which is what both the
+dream cycle's `MEMEX_DEDUP_THRESHOLD` check and the `event_date` supersession logic
+require).
+
+**Why this is an idea rather than a first cut:** Memex memories carry no source
+pointer today, so the anchor has to come from somewhere. Two options, each with a
+cost: an explicit optional `sources:` frontmatter list (precise, but only as good as
+what `distill` and `/remember` are prompted to fill in), or scanning the memory body
+for repo-relative paths that exist on disk (zero authoring cost, but noisy — a memory
+that merely *mentions* `README.md` would be flagged on every docs edit). Mirabase's
+sentence-level anchoring and automatic re-extraction are out of scope for a file-first,
+no-server design; Memex should stop at flagging, not rewrite memories.
+
+**Concrete first step:** in `dream.py`, add an advisory report section for the project
+scope only: for each memory with an explicit `sources:` list, run
+`git log -1 --format=%cI -- <path>` against the resolved project root and flag the
+memory when the latest commit touching any source is newer than the memory file's
+mtime (or when a source path no longer exists). Silent-degrade when the project root
+is not a git repository. Land it advisory-only, the same way bitemporal supersession
+and mentioned-but-unlinked detection shipped, and add path-scanning only if explicit
+`sources:` proves too sparse in practice.
