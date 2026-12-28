@@ -182,6 +182,32 @@ def test_add_pinned_writes_frontmatter_flag(make_config) -> None:
     assert "pinned: true" in result.path.read_text(encoding="utf-8")
 
 
+def test_add_keeps_yaml_special_description(make_config) -> None:
+    """A description with YAML-significant text round-trips, pin and type intact."""
+    cfg = make_config(("global",))
+    for number, description in enumerate(
+        [
+            "Run tox before a PR: lint and tests",
+            "`uv run` is required",
+            "Tox # not make",
+        ]
+    ):
+        result = authoring.add(
+            cfg,
+            scope="global",
+            name=f"memory-{number}",
+            description=description,
+            mtype="feedback",
+            body="Body.",
+            pinned=True,
+        )
+        assert result.path is not None
+        memory = parse_memory(result.path)
+        assert memory.description == description
+        assert memory.mtype == "feedback"
+        assert memory.pinned
+
+
 def test_add_rejects_duplicate(make_config, write_memory) -> None:
     cfg = make_config(("global",))
     write_memory(_global(cfg), "taken", body="existing")

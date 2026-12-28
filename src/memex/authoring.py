@@ -22,7 +22,7 @@ from pathlib import Path
 import yaml
 
 from .config import Config, Scope
-from .markdown import iter_memory_files, parse
+from .markdown import frontmatter_line, iter_memory_files, parse
 
 _MEMORY_INDEX = "MEMORY.md"
 _VALID_TYPES = ("user", "feedback", "project", "reference")
@@ -276,8 +276,8 @@ def add(
     target.memory_dir.mkdir(parents=True, exist_ok=True)
     path.write_text(
         "---\n"
-        f"name: {slug}\n"
-        f"description: {description}\n"
+        f"{frontmatter_line('name', slug)}"
+        f"{frontmatter_line('description', description)}"
         f"{pinned_line}"
         "metadata:\n"
         f"  type: {mtype}\n"

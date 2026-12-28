@@ -106,6 +106,17 @@ def parse(path: Path) -> MemoryFile:
     )
 
 
+def frontmatter_line(key: str, value: str) -> str:
+    """Render one ``key: value`` frontmatter line, quoting ``value`` if needed.
+
+    Free text is not safe as a bare YAML scalar: ``: `` or a leading backtick
+    makes the whole block unparseable, and `` #`` silently truncates the value.
+    Values that need no quoting are written plain.
+    """
+    # A wide line limit stops PyYAML folding a long value over lines.
+    return yaml.safe_dump({key: value}, allow_unicode=True, width=1_000_000)
+
+
 def iter_memory_files(memory_dir: Path) -> list[Path]:
     """Return the memory files under ``memory_dir`` worth indexing."""
     files: list[Path] = []
