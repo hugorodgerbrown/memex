@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import Config, Scope
+from .markdown import frontmatter_line
 
 # Default distill log, co-located with the candidates it explains. Logging is on
 # by default so an enabled distiller is observable without extra setup; override
@@ -305,8 +306,8 @@ def _render(candidate: Candidate, *, session_id: str) -> str:
     """Render a candidate to staged Markdown with frontmatter."""
     return (
         "---\n"
-        f"name: {candidate.name}\n"
-        f"description: {candidate.description}\n"
+        f"{frontmatter_line('name', candidate.name)}"
+        f"{frontmatter_line('description', candidate.description)}"
         "metadata:\n"
         "  node_type: memory\n"
         f"  type: {candidate.mtype}\n"

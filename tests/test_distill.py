@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from memex import distill
+from memex.markdown import parse
 
 
 def _write_transcript(path: Path) -> None:
@@ -69,6 +72,30 @@ def test_stage_list_accept_round_trip(make_config) -> None:
     assert "status: proposed" not in destination.read_text(encoding="utf-8")
     # The staged copy is consumed on accept.
     assert not distill.list_candidates(cfg)
+
+
+@pytest.mark.parametrize(
+    "description",
+    ["Run tox before a PR: lint and tests", "`uv run` is required", "Tox # not make"],
+)
+def test_accepted_candidate_keeps_yaml_special_description(
+    make_config, description: str
+) -> None:
+    """YAML-significant text in a model's description survives to the live file."""
+    cfg = make_config()
+    candidate = distill.Candidate(
+        scope="global",
+        name="use-tox",
+        description=description,
+        mtype="feedback",
+        body="Run tox.",
+    )
+    distill.stage(cfg, [candidate], session_id="t")
+    destination = distill.accept(cfg, "use-tox")
+    assert destination is not None
+    memory = parse(destination)
+    assert memory.description == description
+    assert memory.mtype == "feedback"
 
 
 def test_extract_uses_model_output(make_config, tmp_path, monkeypatch) -> None:
